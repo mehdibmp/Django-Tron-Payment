@@ -169,6 +169,7 @@ Fund user deposit wallets with an approved operational process or implement a se
 - Use `python manage.py sweep_tron queue`, `broadcast`, `confirm`, or `all` for controlled sweep lifecycle actions.
 - Include `django_tron_payments.urls` in a staff-protected host URL configuration to use the operations console.
 - Review wallets, confirmed payments, sweep states, and `sweep.skipped` audit events in Django admin.
+- If TronGrid has no account record for a wallet, sweep queuing skips that wallet, logs a warning, and records a `sweep.skipped` event with reason `account_not_found`; check activation and token balances independently.
 - Read [docs/usage.md](docs/usage.md), [docs/security.md](docs/security.md), [docs/operations.md](docs/operations.md), and [docs/configuration.md](docs/configuration.md) before enabling Mainnet.
 
 ## License

@@ -1,6 +1,8 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from tronpy.exceptions import AddressNotFound
 
 from django_tron_payments.clients.base import TronClientError
 from django_tron_payments.constants import SweepStatus
@@ -12,6 +14,130 @@ from django_tron_payments.services.sweeps import (
 )
 from django_tron_payments.services.wallets import get_or_create_wallet
 from tests.factories import make_user
+
+
+@pytest.mark.django_db
+def test_queue_sweeps_skips_missing_account_and_continues(settings, caplog):
+    settings.TRON_PAYMENTS = {
+        **settings.TRON_PAYMENTS,
+        "ASSETS": [
+            {
+                "CODE": "USDT",
+                "KIND": "TRC20",
+                "CONTRACT_ADDRESS": settings.TRON_PAYMENTS["TREASURY_ADDRESS"],
+                "DECIMALS": 6,
+                "MINIMUM_DEPOSIT_ATOMIC": 1,
+            },
+        ],
+    }
+    funded = get_or_create_wallet(user=make_user(username="funded"))
+    missing = get_or_create_wallet(user=make_user(username="missing"))
+    missing.created_at = funded.created_at + timedelta(seconds=1)
+    missing.save(update_fields=("created_at",))
+    sdk_path = "django_tron_payments.clients.trongrid.Tron"
+    token_path = (
+        "django_tron_payments.clients.trongrid.TronGridClient.get_trc20_balance"
+    )
+
+    def get_balance(address):
+        if address == missing.address:
+            raise AddressNotFound("account not found on-chain")
+        assert address == funded.address
+        return 4
+
+    with (
+        patch(sdk_path) as sdk_class,
+        patch(token_path, return_value=5) as get_token_balance,
+    ):
+        get_trx_balance = sdk_class.return_value.get_account_balance
+        get_trx_balance.side_effect = get_balance
+        assert queue_sweeps() == 2
+        assert [call.args[0] for call in get_trx_balance.call_args_list] == [
+            missing.address,
+            funded.address,
+        ]
+        get_token_balance.assert_called_once()
+        assert get_token_balance.call_args.args[0] == funded.address
+        assert not TreasurySweep.objects.filter(wallet=missing).exists()
+        funded_sweeps = TreasurySweep.objects.filter(wallet=funded)
+        assert set(funded_sweeps.values_list("asset_code", flat=True)) == {"TRX", "USDT"}
+        event = missing.audit_events.get(
+            event_type="sweep.skipped", metadata__reason="account_not_found"
+        )
+        assert event.metadata == {
+            "network": missing.network,
+            "reason": "account_not_found",
+        }
+        assert missing.address in caplog.text
+        assert queue_sweeps() == 0
+        assert missing.audit_events.filter(
+            event_type="sweep.skipped", metadata__reason="account_not_found"
+        ).count() == 1
+
+    with (
+        patch(sdk_path) as sdk_class,
+        patch(token_path, return_value=5),
+    ):
+        sdk_class.return_value.get_account_balance.return_value = 4
+        assert queue_sweeps() == 2
+    assert TreasurySweep.objects.filter(wallet=missing).count() == 2
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("error_type", [TronClientError, ValueError])
+def test_queue_sweeps_does_not_hide_other_balance_errors(settings, error_type):
+    wallet = get_or_create_wallet(user=make_user())
+
+    with (
+        patch(
+            "django_tron_payments.clients.trongrid.TronGridClient.get_trx_balance_sun",
+            side_effect=error_type("lookup failed"),
+        ),
+        pytest.raises(error_type, match="lookup failed"),
+    ):
+        queue_sweeps()
+    assert not wallet.audit_events.filter(event_type="sweep.skipped").exists()
+
+
+@pytest.mark.django_db
+def test_queue_sweeps_accepts_an_existing_account_with_zero_balance(settings):
+    wallet = get_or_create_wallet(user=make_user())
+
+    with patch("django_tron_payments.clients.trongrid.Tron") as sdk_class:
+        sdk_class.return_value.get_account_balance.return_value = 0
+        assert queue_sweeps() == 0
+
+    assert not TreasurySweep.objects.filter(wallet=wallet).exists()
+    assert not wallet.audit_events.filter(event_type="sweep.skipped").exists()
+
+
+@pytest.mark.django_db
+def test_queue_sweeps_does_not_hide_a_missing_token_contract(settings):
+    settings.TRON_PAYMENTS = {
+        **settings.TRON_PAYMENTS,
+        "ASSETS": [
+            {
+                "CODE": "USDT",
+                "KIND": "TRC20",
+                "CONTRACT_ADDRESS": settings.TRON_PAYMENTS["TREASURY_ADDRESS"],
+                "DECIMALS": 6,
+                "MINIMUM_DEPOSIT_ATOMIC": 1,
+            },
+        ],
+    }
+    wallet = get_or_create_wallet(user=make_user())
+    token_path = (
+        "django_tron_payments.clients.trongrid.TronGridClient.get_trc20_balance"
+    )
+
+    with (
+        patch("django_tron_payments.clients.trongrid.Tron") as sdk_class,
+        patch(token_path, side_effect=AddressNotFound("contract not found")),
+        pytest.raises(AddressNotFound, match="contract not found"),
+    ):
+        sdk_class.return_value.get_account_balance.return_value = 3
+        queue_sweeps()
+    assert not wallet.audit_events.filter(event_type="sweep.skipped").exists()
 
 
 @pytest.mark.django_db

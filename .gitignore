@@ -12,6 +12,7 @@ build/
 dist/
 *.egg-info/
 .venv/
+.tox/
 venv/
 .env
 .env.*

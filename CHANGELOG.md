@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.0.2 — Unreleased
+
+### Fixed
+
+- Continue sweep queuing when TronGrid has no account record for a wallet. Record a warning and a `sweep.skipped` audit event without assuming its TRC-20 balances are empty.
+
+### Packaging
+
+- Add automated GitHub checks and distribution builds for Python 3.12 and 3.13.
+
 ## 0.1.0 — 2026-09-19
 
 ### Added

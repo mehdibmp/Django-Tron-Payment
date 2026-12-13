@@ -1,6 +1,6 @@
 # Testing Guide
 
-The package test suite never connects to TronGrid or broadcasts a transaction. Network client behavior is mocked at the service boundary.
+The package test suite never connects to TronGrid or broadcasts a transaction. Network behavior is mocked at the service or SDK boundary.
 
 ## Run the suite
 
@@ -17,6 +17,12 @@ ruff format --check src tests
 python -m compileall -q src tests
 python -m django check --settings=tests.settings
 ```
+
+## Build checks on GitHub
+
+The GitHub Actions test/build workflow runs `tox -e py312` and `tox -e py313`, then builds the package only if both test jobs succeed. It checks the wheel and source distribution with `twine check` and saves them as a workflow artifact. The existing publishing workflow also runs both test environments before building and publishing. To build locally with the same distribution checks, run `tox -e build`.
+
+The test/build workflow runs on pushes, pull requests, and manual dispatch; it does not publish. The separate publishing workflow retains its existing triggers: version-tag pushes can publish to PyPI and TestPyPI, and manual runs can publish to TestPyPI. Review the configured GitHub environments and trusted publishers before running it.
 
 ## Test focus
 

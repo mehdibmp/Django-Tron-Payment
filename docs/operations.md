@@ -21,6 +21,12 @@ Review **TRON payment operations** in Django admin:
 - Investigate any deposit or sweep entries whose asset, amount, or destination is unexpected.
 - Verify the configured treasury balance independently in a trusted explorer or custody system.
 
+## Wallet account not found
+
+If TronGrid returns no native account record during sweep queuing, that wallet is skipped and the remaining wallets are still checked. The worker logs a warning on each occurrence and records a `sweep.skipped` audit event with `reason=account_not_found`, visible in the Payment audit events admin. Repeated missing-account checks do not normally create another matching event. Events are historical; a later successful check does not remove them.
+
+A missing account record does not prove an address has no TRC-20 tokens. Check the address, network, provider response, activation status, and relevant token balances independently. If the wallet should be activated or funded, follow an approved process and verify the transaction before rerunning the queue. The package never automatically funds or activates wallets. Other lookup errors are not treated as missing accounts.
+
 ## Sweep states
 
 | State | Meaning | Operator action |

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+
 from django.db import transaction
 from django.utils import timezone
+from tronpy.exceptions import AddressNotFound
 
 from django_tron_payments.clients.trongrid import TronGridClient
 from django_tron_payments.conf import PaymentAsset, get_tron_settings
@@ -13,6 +16,9 @@ from django_tron_payments.services.audit import record_event
 from django_tron_payments.services.signing import broadcast_transfer
 
 
+logger = logging.getLogger(__name__)
+
+
 def queue_sweeps() -> int:
     """Queue one sweep per eligible wallet and configured asset."""
     configured = get_tron_settings()
@@ -20,7 +26,31 @@ def queue_sweeps() -> int:
     queued = 0
     wallets = ManagedWallet.objects.filter(network=configured.network, status="active")
     for wallet in wallets.iterator():
-        trx_balance_sun = client.get_trx_balance_sun(wallet.address)
+        try:
+            trx_balance_sun = client.get_trx_balance_sun(wallet.address)
+        except AddressNotFound:
+            logger.warning(
+                "Skipping sweep for wallet %s on %s: "
+                "TronGrid returned no account record.",
+                wallet.address,
+                wallet.network,
+            )
+            if not PaymentAuditEvent.objects.filter(
+                wallet=wallet,
+                event_type="sweep.skipped",
+                metadata__reason="account_not_found",
+            ).exists():
+                record_event(
+                    event_type="sweep.skipped",
+                    message=(
+                        "TronGrid returned no account record; check activation and token "
+                        "balances before funding or retrying."
+                    ),
+                    wallet=wallet,
+                    network=wallet.network,
+                    reason="account_not_found",
+                )
+            continue
         for asset in configured.assets:
             if asset.kind.upper() == "TRC20" and trx_balance_sun < configured.trc20_fee_limit_sun:
                 _record_insufficient_trx_event(
