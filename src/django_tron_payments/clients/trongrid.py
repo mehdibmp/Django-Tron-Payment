@@ -38,7 +38,12 @@ class TronGridClient:
     @staticmethod
     def validate_address(address: str) -> str:
         """Reject malformed recipient, sender, contract, and treasury addresses."""
-        if not is_base58check_address(address):
+        try:
+            is_valid = is_base58check_address(address)
+        except (TypeError, ValueError):
+            is_valid = False
+
+        if not is_valid:
             raise ValidationError("A valid base58check TRON address is required.")
         return address
 

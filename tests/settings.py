@@ -5,7 +5,7 @@ from cryptography.fernet import Fernet
 SECRET_KEY = "django-tron-payments-test-secret"
 DEBUG = True
 USE_TZ = True
-ROOT_URLCONF = "django_tron_payments.urls"
+ROOT_URLCONF = "tests.test_urls"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 INSTALLED_APPS = [

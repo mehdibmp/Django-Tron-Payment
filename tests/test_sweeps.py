@@ -183,8 +183,8 @@ def test_queue_sweeps_skips_trc20_without_fee_trx_and_records_reason(settings):
     assert not TreasurySweep.objects.filter(wallet=wallet, asset_code="USDT").exists()
     event = wallet.audit_events.get(event_type="sweep.skipped")
     assert event.message == (
-        "Skipped the USDT sweep because the wallet has 2,999,999 SUN TRX, "
-        "below the 3,000,000 SUN fee requirement."
+        "Skipped the USDT sweep because the wallet has 2999999 SUN TRX, "
+        "below the 3000000 SUN fee requirement."
     )
     assert event.metadata == {
         "network": "nile",
