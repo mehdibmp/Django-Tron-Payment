@@ -39,7 +39,11 @@ class TronGridClient:
     def validate_address(address: str) -> str:
         """Reject malformed recipient, sender, contract, and treasury addresses."""
         try:
-            is_valid = is_base58check_address(address)
+            is_valid = (
+                isinstance(address, str)
+                and bool(address)
+                and is_base58check_address(address)
+            )
         except (TypeError, ValueError):
             is_valid = False
 

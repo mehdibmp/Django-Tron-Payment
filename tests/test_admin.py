@@ -24,7 +24,7 @@ def test_staff_can_queue_a_reconciliation_task(client):
         "django_tron_payments.views.reconcile_tron_payments.delay"
     ) as delay:
         response = client.post(
-            reverse("django_tron_payments:operations-run", args=("reconcile",))
+            reverse("django_tron_payments:run-operation", args=("reconcile",))
         )
 
     assert response.status_code == 302

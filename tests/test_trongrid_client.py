@@ -20,12 +20,12 @@ def test_client_queries_only_confirmed_trx_transfers(settings):
 
     with patch("django_tron_payments.clients.trongrid.requests.get", return_value=response) as get:
         transfers = client.confirmed_transfers(
-            "TJRyWwFs9wTFGZg3JbrwxJ5dUN76iZqR5w",
+            "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
             PaymentAsset("TRX", "TRX", 6, 1),
         )
 
     assert transfers == []
-    assert get.call_args.kwargs["params"]["only_confirmed"] is True
+    assert get.call_args.kwargs["params"]["only_confirmed"] == "true"
     assert get.call_args.kwargs["params"]["only_to"] == "true"
 
 
